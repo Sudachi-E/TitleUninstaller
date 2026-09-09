@@ -78,6 +78,7 @@ public:
 private:
     void LoadTitles();
     void LoadTitleMetadata(TitleEntry& t);
+    bool CheckUsbAvailable();
     void ScanComponents();
     void LoadCheckedComponentMetadata();
     void QueryStorage();
@@ -121,6 +122,7 @@ private:
     void DrawUninstallProgress();
     void DrawDoneScreen();
     void DrawLoadingScreen();
+    void DrawNoUsbScreen();
     void DrawSettingsScreen();
     void DrawInstallList();
     void DrawTitleListImpl(const std::vector<std::unique_ptr<TitleEntry>>& list,
@@ -145,6 +147,7 @@ private:
 
     int  selectedIndex;
     bool loadingScreenShown;
+    bool noUsbDetected;
 
     enum class SortMode { Alphabetical, SizeDesc, SizeAsc, COUNT };
     SortMode sortMode;

@@ -1077,9 +1077,21 @@ void TitleUninstaller::DrawLoadingScreen() {
     Gfx::DrawRectFilled(560, 482, 800, 20, cardColor);
     Gfx::Print(960, 476, 30, Gfx::COLOR_WHITE,
                (currentStorage == StorageLocation::USB)
-               ? "Scanning USB storage..." : "Scanning NAND storage...",
+               ? "Scanning Wii U titles..." : "Scanning NAND titles...",
                Gfx::ALIGN_CENTER | Gfx::ALIGN_VERTICAL);
     Gfx::Print(960, 560, 26, Gfx::COLOR_TEXT_DIM(), "Please wait", Gfx::ALIGN_CENTER);
+}
+
+void TitleUninstaller::DrawNoUsbScreen() {
+    DrawBackground();
+    DrawTopBar();
+
+    Gfx::DrawRectFilled(563, 453, 800, 174, {0x00, 0x00, 0x00, 0x18});
+    Gfx::DrawRectRounded(560, 450, 800, 174, 20, Gfx::COLOR_PANEL_BG());
+    Gfx::Print(960, 520, 34, Gfx::COLOR_TEXT_DIM(),
+               "No Wii U drive found", Gfx::ALIGN_CENTER | Gfx::ALIGN_VERTICAL);
+    Gfx::Print(960, 570, 24, Gfx::COLOR_TEXT_DIM(),
+               "Connect the drive and press X to rescan", Gfx::ALIGN_CENTER);
 }
 
 void TitleUninstaller::DrawInstallLoadingScreen() {

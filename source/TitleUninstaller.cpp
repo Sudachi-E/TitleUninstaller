@@ -15,9 +15,9 @@ TitleEntry::~TitleEntry() {
 }
 
 TitleUninstaller::TitleUninstaller()
-    : state(AppState::Loading),
+    :       state(AppState::Loading),
       appMode(AppMode::Uninstall),
-      selectedIndex(0), loadingScreenShown(false),
+      selectedIndex(0), loadingScreenShown(false), noUsbDetected(false),
       sortMode(SortMode::Alphabetical),
       currentStorage(StorageLocation::USB),
       themeMode(ThemeMode::Dark), settingsSelectedItem(0), keepAwake(false),
@@ -51,6 +51,10 @@ TitleUninstaller::TitleUninstaller()
             auto& secondaryList = (other == StorageLocation::USB)
                                   ? titlesUSB : titlesNAND;
             secondaryList = std::move(titles);
+        } else {
+            auto& emptyList = (other == StorageLocation::USB)
+                              ? titlesUSB : titlesNAND;
+            emptyList.clear();
         }
 
         currentStorage = (other == StorageLocation::USB)
@@ -174,13 +178,22 @@ void TitleUninstaller::Update(Input& input) {
         if (!loadingScreenShown) {
             loadingScreenShown = true;
         } else {
-            OSReport("[UNINSTALLER] LoadTitles begin\n");
-            LoadTitles();
-            OSReport("[UNINSTALLER] LoadTitles done, %zu titles\n", titles.size());
-            loadingScreenShown = false;
-            state = AppState::List;
-            if (appMode == AppMode::Install)
-                EnterInstallMode();
+            if (currentStorage == StorageLocation::USB && !CheckUsbAvailable()) {
+                LOG("No USB drive detected, skipping scan");
+                noUsbDetected = true;
+                loadingScreenShown = false;
+                titles.clear();
+                state = AppState::List;
+            } else {
+                noUsbDetected = false;
+                OSReport("[UNINSTALLER] LoadTitles begin\n");
+                LoadTitles();
+                OSReport("[UNINSTALLER] LoadTitles done, %zu titles\n", titles.size());
+                loadingScreenShown = false;
+                state = AppState::List;
+                if (appMode == AppMode::Install)
+                    EnterInstallMode();
+            }
         }
         break;
     }
@@ -352,6 +365,7 @@ void TitleUninstaller::UpdateList(Input& input, float dt) {
         targetScroll       = 0;
         scrollAnim         = 0.0f;
         loadingScreenShown = false;
+        noUsbDetected      = false;
         state = AppState::Loading;
     }
 
@@ -389,6 +403,7 @@ void TitleUninstaller::SwitchStorage() {
 
     currentStorage = (currentStorage == StorageLocation::USB)
                      ? StorageLocation::NAND : StorageLocation::USB;
+    noUsbDetected = false;
     SavePrefs();
     auto& otherList = (currentStorage == StorageLocation::USB)
                       ? titlesUSB : titlesNAND;
@@ -419,6 +434,7 @@ void TitleUninstaller::SwitchStorage() {
 }
 
 void TitleUninstaller::SwitchMode() {
+    noUsbDetected = false;
     if (appMode == AppMode::Uninstall) {
         EnterInstallMode();
     } else {
@@ -448,6 +464,7 @@ void TitleUninstaller::SwitchMode() {
 }
 
 void TitleUninstaller::EnterInstallMode() {
+    noUsbDetected = false;
     if (currentStorage == StorageLocation::USB)
         titlesUSB  = std::move(titles);
     else
@@ -712,14 +729,18 @@ void TitleUninstaller::Draw() {
         break;
 
     case AppState::List:
-        DrawBackground();
-        DrawTopBar();
-        if (appMode == AppMode::Install)
-            DrawInstallList();
-        else
-            DrawList();
-        DrawStoragePanel();
-        DrawBottomBar();
+        if (noUsbDetected) {
+            DrawNoUsbScreen();
+        } else {
+            DrawBackground();
+            DrawTopBar();
+            if (appMode == AppMode::Install)
+                DrawInstallList();
+            else
+                DrawList();
+            DrawStoragePanel();
+            DrawBottomBar();
+        }
         break;
 
     case AppState::ConfirmDelete:

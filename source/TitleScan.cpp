@@ -353,6 +353,11 @@ void TitleUninstaller::LoadCheckedComponentMetadata() {
     ACPFinalize();
 }
 
+bool TitleUninstaller::CheckUsbAvailable() {
+    struct stat st;
+    return (stat("/vol/storage_usb01", &st) == 0);
+}
+
 void TitleUninstaller::LoadTitles() {
     ACPInitialize();
 
@@ -446,6 +451,12 @@ void TitleUninstaller::LoadTitles() {
 }
 
 void TitleUninstaller::QueryStorage() {
+
+    if (currentStorage == StorageLocation::USB && !CheckUsbAvailable()) {
+        storageTotalBytes = 0;
+        storageFreeBytes  = 0;
+        return;
+    }
 
     const char* mountPath = (currentStorage == StorageLocation::USB)
                             ? "/vol/storage_usb01" : "/vol/storage_mlc01";
