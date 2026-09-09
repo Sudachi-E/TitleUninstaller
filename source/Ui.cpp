@@ -11,15 +11,21 @@
 
 namespace {
 
-void DrawAppHeader(const char* title, const char* suffix = nullptr) {
+void DrawAppHeader(const char* title, const char* suffix = nullptr, const char* version = nullptr) {
     Gfx::DrawRectFilled(0, 0, Gfx::SCREEN_WIDTH, 120, Gfx::COLOR_BAR_BG());
     Gfx::DrawRectFilled(0, 120, Gfx::SCREEN_WIDTH, 4, Gfx::COLOR_ACCENT_DARK());
     Gfx::PrintWithShadow(60, 60, 52, Gfx::COLOR_WHITE, title,
                          Gfx::ALIGN_LEFT | Gfx::ALIGN_VERTICAL);
+    int titleW = Gfx::GetTextWidth(52, title);
     if (suffix) {
-        int titleW = Gfx::GetTextWidth(52, title);
         Gfx::Print(60 + titleW + 24, 60, 28, Gfx::COLOR_ACCENT_DARK(), suffix,
                    Gfx::ALIGN_LEFT | Gfx::ALIGN_VERTICAL);
+    }
+    if (version) {
+        int suffixStart = 60 + titleW + 24;
+        int suffixW = suffix ? Gfx::GetTextWidth(28, suffix) : 0;
+        Gfx::Print(suffixStart + suffixW + 10, 60, 26, Gfx::COLOR_ACCENT(),
+                   version, Gfx::ALIGN_LEFT | Gfx::ALIGN_VERTICAL);
     }
 }
 
@@ -1119,7 +1125,7 @@ void TitleUninstaller::DrawSettingsScreen() {
     DrawBackground();
     const char* headerTitle = (appMode == AppMode::Install)
                               ? "Title Installer" : "Title Uninstaller";
-    DrawAppHeader(headerTitle, "/ Settings");
+    DrawAppHeader(headerTitle, "V1.3");
 
     int cw = 860, ch = 460;
     int cx = (Gfx::SCREEN_WIDTH  - cw) / 2;
@@ -1179,7 +1185,7 @@ void TitleUninstaller::DrawSettingsScreen() {
 
     Gfx::DrawRectFilled(0, 1000, Gfx::SCREEN_WIDTH, 80, Gfx::COLOR_BAR_BOTTOM());
     Gfx::DrawRectFilled(0, 1000, Gfx::SCREEN_WIDTH, 3, Gfx::COLOR_ACCENT());
-    DrawHint(Gfx::SCREEN_WIDTH / 2, "\xee\x81\x84", "Exit (HOME)", Gfx::ALIGN_HORIZONTAL);
+    DrawHint(Gfx::SCREEN_WIDTH / 2, "\xee\x81\x84", "Exit", Gfx::ALIGN_HORIZONTAL);
     DrawHint(1920 - 40,       "\xee\x80\x80", "Change", Gfx::ALIGN_RIGHT);
     DrawHint(1920 - 40 - 200, "\xee\x80\x81", "Back",   Gfx::ALIGN_RIGHT);
 }
