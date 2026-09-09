@@ -27,8 +27,8 @@ namespace Gfx {
         SDL_Color ROW_SELECTED;
         SDL_Color ROW_CHECKED;
         SDL_Color SEPARATOR;
-        SDL_Color BAR_BG;       // top bar
-        SDL_Color BAR_BOTTOM;   // bottom bar
+        SDL_Color BAR_TOP;
+        SDL_Color BAR_BOTTOM;
         SDL_Color STORAGE_USED;
         SDL_Color STORAGE_FREE;
         SDL_Color DANGER;
@@ -36,7 +36,7 @@ namespace Gfx {
         SDL_Color PANEL_BG;
     };
 
-    // Dark theme (default) — dark navy with amber accents
+    // Dark theme (default)
     inline Theme MakeDarkTheme() {
         return {
             /* BG_TOP        */ {0x16, 0x21, 0x3e, 0xff},
@@ -66,7 +66,7 @@ namespace Gfx {
         };
     }
 
-    // Light theme — warm off-white with amber accents
+    // Light theme
     inline Theme MakeLightTheme() {
         return {
             /* BG_TOP        */ {0xfa, 0xfa, 0xf5, 0xff},
@@ -118,7 +118,7 @@ namespace Gfx {
     inline SDL_Color COLOR_ROW_SELECTED() { return T.ROW_SELECTED; }
     inline SDL_Color COLOR_ROW_CHECKED()  { return T.ROW_CHECKED; }
     inline SDL_Color COLOR_SEPARATOR()    { return T.SEPARATOR; }
-    inline SDL_Color COLOR_BAR_BG()       { return T.BAR_BG; }
+    inline SDL_Color COLOR_BAR_BG()       { return T.BAR_TOP; }
     inline SDL_Color COLOR_BAR_BOTTOM()   { return T.BAR_BOTTOM; }
     inline SDL_Color COLOR_STORAGE_USED() { return T.STORAGE_USED; }
     inline SDL_Color COLOR_STORAGE_FREE() { return T.STORAGE_FREE; }
@@ -164,4 +164,6 @@ namespace Gfx {
     void DrawTexture(SDL_Texture* texture, int x, int y, int w, int h, uint8_t alpha = 255);
     SDL_Renderer* GetRenderer();
     uint32_t GetTicks();
+
+    void PurgeTextCache();
 }
