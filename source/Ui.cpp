@@ -72,6 +72,30 @@ void DrawSelectionRow(int x, int y, int w, int h, float pulse) {
     Gfx::DrawRectFilled(x, y, 6, h, Gfx::COLOR_ACCENT());
 }
 
+std::string FormatTitleId(uint64_t titleId) {
+    char buf[24];
+    snprintf(buf, sizeof(buf), "%08" PRIX64 "-%08" PRIX64,
+             titleId >> 32, titleId & 0xFFFFFFFFULL);
+    return buf;
+}
+
+std::string TitleDisplayName(const TitleEntry& t) {
+    if (t.titleId == 0) return t.name;
+    return t.name + " (" + FormatTitleId(t.titleId) + ")";
+}
+
+std::string TruncateToWidth(const std::string& text, int size, int maxW) {
+    if (Gfx::GetTextWidth(size, text) <= maxW) return text;
+    const std::string ell = "\xe2\x80\xa6";
+    std::string s = text;
+    while (!s.empty() && Gfx::GetTextWidth(size, s + ell) > maxW) {
+        while (!s.empty() && ((unsigned char)s.back() & 0xC0) == 0x80)
+            s.pop_back();
+        if (!s.empty()) s.pop_back();
+    }
+    return s + ell;
+}
+
 }
 
 std::string TitleUninstaller::FormatSize(uint64_t bytes) const {
@@ -380,10 +404,12 @@ void TitleUninstaller::DrawTitleListImpl(const std::vector<std::unique_ptr<Title
         }
 
         int textX = iconX + ICON_SIZE + 20;
-        Gfx::Print(textX, y + ROW_H / 2, 32, Gfx::COLOR_TEXT(), t.name,
+        std::string sizeStr = FormatSize(t.sizeBytes);
+        int maxTextW = LIST_X + LIST_W - 24 - Gfx::GetTextWidth(30, sizeStr) - 20 - textX;
+        std::string rowName = TruncateToWidth(TitleDisplayName(t), 32, maxTextW);
+        Gfx::Print(textX, y + ROW_H / 2, 32, Gfx::COLOR_TEXT(), rowName,
                    Gfx::ALIGN_LEFT | Gfx::ALIGN_VERTICAL);
 
-        std::string sizeStr = FormatSize(t.sizeBytes);
         Gfx::Print(LIST_X + LIST_W - 24, y + ROW_H / 2, 30,
                    Gfx::COLOR_SIZE_TEXT(), sizeStr,
                    Gfx::ALIGN_RIGHT | Gfx::ALIGN_VERTICAL);
@@ -724,12 +750,7 @@ void TitleUninstaller::DrawComponentSelectDialog() {
                        Gfx::COLOR_TEXT_DIM(), "?", Gfx::ALIGN_CENTER);
         }
 
-        std::string displayName = t.name;
-        while (displayName.size() > 4 &&
-               Gfx::GetTextWidth(28, displayName) > nameMaxW) {
-            displayName.resize(displayName.size() - 1);
-        }
-        if (displayName != t.name) displayName += "\xe2\x80\xa6";
+        std::string displayName = TruncateToWidth(TitleDisplayName(t), 28, nameMaxW);
 
         int nameY = y + cardH / 2 - 22;
         int sizeY = y + cardH / 2 + 14;

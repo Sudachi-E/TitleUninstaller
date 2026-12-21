@@ -63,14 +63,17 @@ static uint64_t ReadTmdContentSize(const std::string& tmdPath) {
     return total;
 }
 
-// Returns the number of base-game titles on the given storage device.
-static int GetGameCount(bool forUSB) {
+struct McpBaseGame {
+    uint64_t    titleId;
+    std::string path;
+};
+
+static bool GetBaseGameList(bool forUSB, std::vector<McpBaseGame>& out) {
+    out.clear();
     int32_t handle = MCP_Open();
-    if (handle < 0) return -1;
+    if (handle < 0) return false;
 
     uint32_t total = MCP_TitleCount(handle);
-    int count = 0;
-
     if (total > 0) {
         std::vector<MCPTitleListType> list(total);
         uint32_t fetched  = total;
@@ -79,13 +82,14 @@ static int GetGameCount(bool forUSB) {
             const MCPTitleListType& info = list[i];
             if (info.appType != MCP_APP_TYPE_GAME && info.appType != MCP_APP_TYPE_GAME_WII) continue;
             if (!TitleId::IsBaseGame(info.titleId)) continue;
-            if (forUSB  && TitleOnUSB(info))  count++;
-            if (!forUSB && TitleOnNAND(info)) count++;
+            if (forUSB  && !TitleOnUSB(info))  continue;
+            if (!forUSB && !TitleOnNAND(info)) continue;
+            out.push_back({info.titleId, info.path});
         }
     }
 
     MCP_Close(handle);
-    return count;
+    return true;
 }
 
 void TitleUninstaller::SaveTitleCache() {
@@ -95,27 +99,7 @@ void TitleUninstaller::SaveTitleCache() {
     FILE* f = fopen(path, "w");
     if (!f) { LOG("SaveTitleCache: fopen failed"); return; }
 
-    int rawCount = 0;
-    {
-        int32_t h = MCP_Open();
-        if (h >= 0) {
-            uint32_t total = MCP_TitleCount(h);
-            if (total > 0) {
-                std::vector<MCPTitleListType> list(total);
-                uint32_t fetched = total;
-                MCP_TitleList(h, &fetched, list.data(), fetched * sizeof(MCPTitleListType));
-                for (uint32_t i = 0; i < fetched; i++) {
-                    const MCPTitleListType& info = list[i];
-                    if (info.appType != MCP_APP_TYPE_GAME && info.appType != MCP_APP_TYPE_GAME_WII) continue;
-                    if (!TitleId::IsBaseGame(info.titleId)) continue;
-                    if (currentStorage == StorageLocation::USB  && TitleOnUSB(info))  rawCount++;
-                    if (currentStorage == StorageLocation::NAND && TitleOnNAND(info)) rawCount++;
-                }
-            }
-            MCP_Close(h);
-        }
-    }
-    fprintf(f, "#count=%d;v=7\n", rawCount);
+    fprintf(f, "#count=%zu;v=8\n", titles.size());
 
     for (const auto& t : titles) {
         std::string safeName = t->name;
@@ -130,6 +114,15 @@ void TitleUninstaller::SaveTitleCache() {
 bool TitleUninstaller::LoadTitleCache() {
     const char* path = (currentStorage == StorageLocation::USB)
                        ? CachePath::USB() : CachePath::NAND();
+
+    if (currentStorage == StorageLocation::USB) {
+        struct stat st;
+        if (stat("/vol/storage_usb01", &st) != 0) {
+            LOG("Cache: USB not available, keeping cache");
+            return false;
+        }
+    }
+
     FILE* f = fopen(path, "r");
     if (!f) return false;
 
@@ -138,21 +131,14 @@ bool TitleUninstaller::LoadTitleCache() {
 
     int cachedCount = 0;
     int ver = 0;
-    if (sscanf(header, "#count=%d;v=%d", &cachedCount, &ver) != 2 || ver != 7) {
+    if (sscanf(header, "#count=%d;v=%d", &cachedCount, &ver) != 2 ||
+        (ver != 7 && ver != 8)) {
         fclose(f);
         remove(path);
         return false;
     }
 
-    int currentCount = GetGameCount(currentStorage == StorageLocation::USB);
-    if (currentCount < 0 || currentCount != cachedCount) {
-        LOG("Cache stale: cached=%d current=%d — rescanning", cachedCount, currentCount);
-        fclose(f);
-        remove(path);
-        return false;
-    }
-
-    std::vector<std::unique_ptr<TitleEntry>> cached;
+    std::map<uint64_t, std::unique_ptr<TitleEntry>> cached;
     char line[1024];
     while (fgets(line, sizeof(line), f)) {
         size_t len = strlen(line);
@@ -164,8 +150,6 @@ bool TitleUninstaller::LoadTitleCache() {
 
         uint64_t titleId = 0;
         if (sscanf(line, "%" SCNx64, &titleId) != 1 || titleId == 0) continue;
-
-        // Reject cached entries that aren't base games
         if (!TitleId::IsBaseGame(titleId)) continue;
 
         uint64_t sizeBytes = 0;
@@ -177,34 +161,82 @@ bool TitleUninstaller::LoadTitleCache() {
         t->sizeBytes = sizeBytes;
         t->name      = p3 + 1;
         t->kind      = TitleId::IsVirtualConsole(titleId) ? TitleKind::GameVC : TitleKind::Game;
-        cached.push_back(std::move(t));
+        t->iconPath  = VolPathToFsPath(t->path) + "/meta/iconTex.tga";
+        t->iconLoaded = false;
+        cached[titleId] = std::move(t);
     }
     fclose(f);
 
-    if (cached.empty()) return false;
+    std::vector<McpBaseGame> current;
+    if (!GetBaseGameList(currentStorage == StorageLocation::USB, current)) {
+        LOG("Cache: MCP query failed — rescanning");
+        return false;
+    }
 
-    bool anyRemoved = false;
-    std::vector<std::unique_ptr<TitleEntry>> valid;
-    valid.reserve(cached.size());
+    std::set<uint64_t> currentIds;
+    for (const auto& g : current) currentIds.insert(g.titleId);
 
-    for (auto& t : cached) {
-        std::string fsPath = VolPathToFsPath(t->path);
-        struct stat st;
-        if (stat(fsPath.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
-            t->iconPath   = fsPath + "/meta/iconTex.tga";
-            t->iconLoaded = false;
-            valid.push_back(std::move(t));
+    bool changed = false;
+
+    // Drops cached entries that are no longer installed
+    for (auto it = cached.begin(); it != cached.end(); ) {
+        if (!currentIds.count(it->first)) {
+            LOG("Cache: removed '%s'", it->second->name.c_str());
+            it = cached.erase(it);
+            changed = true;
         } else {
-            LOG("Cache: removed stale entry '%s'", t->name.c_str());
-            anyRemoved = true;
+            ++it;
         }
     }
 
-    if (valid.empty()) return false;
+    // Find newly installed titles and load metadata for them only
+    std::vector<std::unique_ptr<TitleEntry>> added;
+    for (const auto& g : current) {
+        auto it = cached.find(g.titleId);
+        if (it == cached.end()) {
+            auto t = std::make_unique<TitleEntry>();
+            t->titleId = g.titleId;
+            t->path    = g.path;
+            t->kind    = TitleId::IsVirtualConsole(g.titleId) ? TitleKind::GameVC : TitleKind::Game;
+            added.push_back(std::move(t));
+            changed = true;
+        } else if (it->second->path != g.path) {
+            it->second->path     = g.path;
+            it->second->iconPath = VolPathToFsPath(g.path) + "/meta/iconTex.tga";
+            changed = true;
+        }
+    }
 
-    titles = std::move(valid);
+    if (!added.empty()) {
+        LOG("Cache: %zu new title(s) — loading metadata", added.size());
+        ACPInitialize();
+        for (auto& t : added) LoadTitleMetadata(*t);
+        ACPFinalize();
+        for (auto& t : added) cached[t->titleId] = std::move(t);
+    }
 
-    if (anyRemoved) SaveTitleCache();
+    titles.clear();
+    titles.reserve(current.size());
+    for (const auto& g : current) {
+        auto it = cached.find(g.titleId);
+        if (it != cached.end()) titles.push_back(std::move(it->second));
+    }
+
+    ApplySort();
+
+    {
+        std::set<std::string> seen;
+        titles.erase(
+            std::remove_if(titles.begin(), titles.end(),
+                [&seen](const std::unique_ptr<TitleEntry>& t) {
+                    if (seen.count(t->name)) return true;
+                    seen.insert(t->name);
+                    return false;
+                }),
+            titles.end());
+    }
+
+    if (changed) SaveTitleCache();
 
     return true;
 }

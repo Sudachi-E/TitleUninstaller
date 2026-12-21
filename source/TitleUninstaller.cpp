@@ -61,6 +61,10 @@ TitleUninstaller::TitleUninstaller()
                          ? StorageLocation::NAND : StorageLocation::USB;
         titles = std::move(primaryList);
 
+        selectedIndex = 0;
+        targetScroll  = 0;
+        scrollAnim    = 0.0f;
+
         QueryStorage();
         state = AppState::List;
 
@@ -308,7 +312,7 @@ void TitleUninstaller::UpdateList(Input& input, float dt) {
     }
 
     if (input.IsPressed(Input::BUTTON_A)) {
-        if (!titles.empty())
+        if (selectedIndex >= 0 && selectedIndex < (int)titles.size())
             titles[selectedIndex]->checked = !titles[selectedIndex]->checked;
     }
 

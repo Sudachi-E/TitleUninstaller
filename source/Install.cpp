@@ -218,6 +218,15 @@ bool TitleUninstaller::InstallNext() {
         OSEnableHomeButtonMenu(TRUE);
         LOG("Home button menu re-enabled");
 
+        if (installSucceeded > 0) {
+            titles.clear();
+            if (LoadTitleCache()) {
+                auto& list = (currentStorage == StorageLocation::USB)
+                             ? titlesUSB : titlesNAND;
+                list = std::move(titles);
+            }
+        }
+
         state = AppState::Done;
         return false;
     }
