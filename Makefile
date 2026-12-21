@@ -9,8 +9,8 @@ endif
 TOPDIR ?= $(CURDIR)
 
 #-------------------------------------------------------------------------------
-APP_NAME		:= TitleUninstaller
-APP_SHORTNAME	:= TitleUninstaller
+APP_NAME		:= Title Uninstaller
+APP_SHORTNAME	:= Title Uninstaller
 APP_AUTHOR		:= SudoTronics
 #-------------------------------------------------------------------------------
 
