@@ -1146,7 +1146,7 @@ void TitleUninstaller::DrawSettingsScreen() {
     DrawBackground();
     const char* headerTitle = (appMode == AppMode::Install)
                               ? "Title Installer" : "Title Uninstaller";
-    DrawAppHeader(headerTitle, "V1.3");
+    DrawAppHeader(headerTitle, "V1.4");
 
     int cw = 860, ch = 460;
     int cx = (Gfx::SCREEN_WIDTH  - cw) / 2;
